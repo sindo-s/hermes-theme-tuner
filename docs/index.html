@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Hermes Theme Tuner：为 Hermes Desktop 添加聊天壁纸、主题微调和自适应可读性修复。"
+    />
+    <meta name="theme-color" content="#f4f1ff" />
+    <title>Hermes Theme Tuner</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#content">跳到主要内容</a>
+
+    <header class="site-header">
+      <div class="shell header-inner">
+        <a class="brand" href="#top" aria-label="Hermes Theme Tuner 首页">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span>Theme Tuner</span>
+        </a>
+        <nav aria-label="页面导航">
+          <a href="#features">功能</a>
+          <a href="#install">安装</a>
+          <a href="https://github.com/sindo-s/hermes-theme-tuner">GitHub</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="content">
+      <section class="hero shell" id="top">
+        <div class="hero-copy">
+          <p class="eyebrow">Hermes Desktop Plugin · v2.1.0</p>
+          <h1>让 Hermes 的对话界面，<span>更像你的空间。</span></h1>
+          <p class="lede">
+            添加本地聊天壁纸，微调界面颜色，并自动修复深浅模式下按钮与提示文字的对比度。
+            单文件插件，无需构建，也不会上传你的图片。
+          </p>
+          <div class="actions">
+            <a class="button primary" href="#install">快速安装</a>
+            <a
+              class="button secondary"
+              href="https://github.com/sindo-s/hermes-theme-tuner/releases/tag/v2.1.0"
+            >下载 v2.1.0</a>
+          </div>
+          <ul class="quick-facts" aria-label="插件特点">
+            <li>本地处理</li>
+            <li>深浅模式</li>
+            <li>热重载</li>
+          </ul>
+        </div>
+
+        <figure class="preview-card">
+          <img
+            src="./assets/theme-tuner-preview.png"
+            alt="启用聊天壁纸后的 Hermes Theme Tuner 界面预览，中央对话区域为空"
+            width="1438"
+            height="1094"
+          />
+          <figcaption>壁纸、模糊、遮罩与界面颜色都可以独立调节。</figcaption>
+        </figure>
+      </section>
+
+      <section class="section shell" id="features">
+        <div class="section-heading">
+          <p class="eyebrow">What it does</p>
+          <h2>简单，但调节得足够细</h2>
+        </div>
+        <div class="feature-grid">
+          <article>
+            <span class="feature-number">01</span>
+            <h3>聊天壁纸</h3>
+            <p>选择本地图片，调节透明度、铺开范围、羽化、模糊和中央遮罩。</p>
+          </article>
+          <article>
+            <span class="feature-number">02</span>
+            <h3>主题微调</h3>
+            <p>修改气泡、聊天背景、侧栏、强调色、边框、选中状态和正文颜色。</p>
+          </article>
+          <article>
+            <span class="feature-number">03</span>
+            <h3>保持可读</h3>
+            <p>根据实际背景自动选择合适的按钮和 Tooltip 对比色，并响应主题切换。</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="section shell install" id="install">
+        <div>
+          <p class="eyebrow">Install</p>
+          <h2>一分钟完成安装</h2>
+          <p class="section-copy">
+            将仓库克隆到 Hermes 的桌面插件目录。插件会自动加载；如果没有出现，运行
+            <strong>Reload desktop plugins</strong>。
+          </p>
+        </div>
+        <div class="code-card" aria-label="Windows PowerShell 安装命令">
+          <div class="code-title">
+            <span>Windows · PowerShell</span>
+            <span>Git</span>
+          </div>
+          <pre><code>$pluginDir = Join-Path $env:LOCALAPPDATA 'hermes\desktop-plugins\theme-tuner'
+git clone https://github.com/sindo-s/hermes-theme-tuner.git $pluginDir</code></pre>
+        </div>
+        <p class="install-note">
+          也可以从
+          <a href="https://github.com/sindo-s/hermes-theme-tuner/releases/download/v2.1.0/plugin.js">Release</a>
+          下载 <code>plugin.js</code>，放入 <code>desktop-plugins/theme-tuner/</code>。
+        </p>
+      </section>
+    </main>
+
+    <footer>
+      <div class="shell footer-inner">
+        <p>Hermes Theme Tuner · 第三方开源插件</p>
+        <div>
+          <a href="https://github.com/sindo-s/hermes-theme-tuner">源码</a>
+          <a href="https://github.com/sindo-s/hermes-theme-tuner/blob/main/LICENSE">MIT License</a>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>
