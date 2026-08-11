@@ -6,6 +6,10 @@ Hermes Theme Tuner 是一个无需构建的 Hermes 桌面插件，用于设置�
 
 > 非 Nous Research 官方项目。
 
+## 预览
+
+![Hermes Theme Tuner 界面预览](docs/assets/theme-tuner-preview.png)
+
 ## 功能
 
 - 从本地选择聊天背景图，并在浏览器端压缩后保存
