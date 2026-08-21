@@ -1,0 +1,14 @@
+{
+  "name": "hermes-theme-tuner",
+  "version": "2.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Hermes desktop plugin: chat wallpapers, theme tuning, accessible contrast fixes. Runtime needs no install; this package.json exists only for tests.",
+  "scripts": {
+    "check": "node --input-type=module --check < plugin.js",
+    "test": "node --import ./tests/hooks.mjs --test \"tests/*.test.mjs\""
+  },
+  "devDependencies": {
+    "jsdom": "^26.1.0"
+  }
+}

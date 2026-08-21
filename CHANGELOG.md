@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.2.0 — 2026-08-21
+
+性能与健壮性优化。
+
+- DOM 修复（Tooltip/发送按钮）改为 120ms 合并执行，已处理的 Tooltip 用 WeakSet 跳过；React 重渲染冲掉按钮修复后会自动补修
+- 背景图存储拆分：图片存 `bgImage`（只写一次），参数存 `bg`（几字节），拖动滑杆不再反复重写几 MB 的 data URL（旧数据自动迁移）
+- 选图时经 `createImageBitmap` 应用 EXIF 方向，手机直出照片不再横躺
+- 图片处理/存储失败时面板给出可见错误提示，不再静默吞掉
+- 遗留值迁移加版本标记，新版合法的小铺开值不再被误判为旧语义
+- 滑杆与颜色选择器补 `aria-label`
+- 测试入库（jsdom + React shim，7 个用例）并接入 GitHub Actions
+- 落地页：预览图 PNG 1.3MB → WebP 26KB，补 og/twitter 分享卡片，移动端保留完整导航，下载链接改指 releases/latest
+
 ## 2.1.0 — 2026-08-10
 
 首个公开版本。

@@ -1,5 +1,5 @@
 /**
- * theme-tuner v2.1.0 — Hermes 桌面调色面板 + 聊天区背景图
+ * theme-tuner v2.2.0 — Hermes 桌面调色面板 + 聊天区背景图
  *
  * 功能：
  * - 调色盘：用户气泡/聊天区底色/面板条/强调色/边框/选中高亮/代码底/文字主色
@@ -12,6 +12,12 @@
  * - 主题切换实时响应（MutationObserver 监听 html 属性）
  * - 调色规则对深浅两种模式同样生效（用户主动选的颜色）
  * - 版本特定修复（发送按钮/tooltip）默认开启、可在面板关闭
+ *
+ * 性能设计：
+ * - 样式分静态（图片 dataURL）/动态（参数）两个标签，拖滑杆不重写大段 dataURL
+ * - 存储分 bgImage（图片，只写一次）/ bg（参数，几字节），拖滑杆不重写图片
+ * - DOM 修复（tooltip/发送按钮）由 MutationObserver 触发，120ms 合并执行，
+ *   已处理的 tooltip 用 WeakSet 跳过，React 重渲染后自动补修
  *
  * 安装：复制本文件夹到 <hermes home>/desktop-plugins/，⌘K → Reload desktop plugins。
  * 卸载：删除文件夹或 Settings → Plugins 禁用。
@@ -38,6 +44,9 @@ const ELEMENTS = [
 ]
 
 const isHex = v => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)
+
+/** 数值回退：非法/缺失值一律回退到 d（比 `Number(x) ?? d` 安全，NaN 也能兜住）。 */
+const num = (v, d) => (Number.isFinite(+v) ? +v : d)
 
 function parseCssRgb(value) {
   if (typeof value !== 'string') return null
@@ -106,6 +115,7 @@ const rgba = (c, a) => `rgba(${c.r},${c.g},${c.b},${a})`
 
 const FIRST_RUN_COLORS = { '--dt-user-bubble': '#dfd5f2' }
 const DEFAULT_SETTINGS = { fixSend: true, fixTooltip: true }
+const BG_VERSION = 2 // bg 参数结构版本：v2 = dataURL 拆到 bgImage，遗留值迁移完成
 
 let settings = { ...DEFAULT_SETTINGS }
 let lastColors = {}
@@ -118,30 +128,54 @@ function loadColors() {
   return c && typeof c === 'object' ? c : {}
 }
 
+/** 从内存 bg 对象拆出可持久化的小参数（不含大段 dataURL）。 */
+function bgParams(bg) {
+  if (!bg) return null
+  const { dataUrl, ...rest } = bg
+  return rest
+}
+
+function persistBg(bg) {
+  try {
+    pluginCtx.storage.set('bg', bgParams(bg))
+  } catch {
+    /* 忽略写入失败 */
+  }
+}
+
 function loadBg() {
-  const b = pluginCtx?.storage.get('bg', null)
-  if (b && typeof b === 'object' && b.dataUrl) {
-    // 迁移旧版铺开语义（旧范围 5-40，越大越窄）→ 新语义（10-120，越大越宽）
+  let params = pluginCtx?.storage.get('bg', null)
+  let dataUrl = pluginCtx?.storage.get('bgImage', null)
+
+  // 迁移 ≤2.1：dataURL 曾与参数同存于 bg 对象，拖滑杆会反复重写几 MB
+  if (params && typeof params === 'object' && typeof params.dataUrl === 'string') {
+    dataUrl = params.dataUrl
+    params = bgParams(params)
+    try {
+      pluginCtx.storage.set('bgImage', dataUrl)
+      pluginCtx.storage.set('bg', params)
+    } catch {
+      /* 忽略写入失败 */
+    }
+  }
+
+  if (typeof dataUrl !== 'string' || !dataUrl) return null
+  const b = { ...(params && typeof params === 'object' ? params : {}), dataUrl }
+
+  // 遗留值迁移只跑一次（v2 之前的旧数据），避免把新版合法值误判成旧语义
+  if (b.v !== BG_VERSION) {
+    // 旧版铺开语义（旧范围 5-40，越大越窄）→ 新语义（10-120，越大越宽）
     if (typeof b.spread === 'number' && b.spread <= 40) {
       b.spread = Math.round(90 - b.spread * 1.25)
-      try {
-        pluginCtx.storage.set('bg', b)
-      } catch {
-        /* 忽略写入失败 */
-      }
     }
-    // 迁移过强遮罩：旧默认 75% 会把背景图完全盖住（白纱效应），降到 45
+    // 旧默认遮罩 75% 会把背景图完全盖住（白纱效应），降到 45
     if (typeof b.mask === 'number' && b.mask > 60) {
       b.mask = 45
-      try {
-        pluginCtx.storage.set('bg', b)
-      } catch {
-        /* 忽略写入失败 */
-      }
     }
-    return b
+    b.v = BG_VERSION
+    persistBg(b)
   }
-  return null
+  return b
 }
 
 function loadSettings() {
@@ -156,26 +190,24 @@ function ensureFirstRun() {
   }
 }
 
-/** 压缩图片 → JPEG dataURL（base64），宽不超过 maxW；顺带返回 1x1 平均色。 */
-function compressImage(file, maxW = 1920, quality = 0.88) {
+/**
+ * 解码图片：优先 createImageBitmap 并显式应用 EXIF 方向
+ * （手机直出的照片带旋转标记，直接 drawImage 可能横躺）。
+ */
+async function decodeImage(file) {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      return await createImageBitmap(file, { imageOrientation: 'from-image' })
+    } catch {
+      /* 回退到 Image 路径 */
+    }
+  }
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file)
     const img = new Image()
     img.onload = () => {
-      const scale = Math.min(1, maxW / img.width)
-      const canvas = document.createElement('canvas')
-      canvas.width = Math.max(1, Math.round(img.width * scale))
-      canvas.height = Math.max(1, Math.round(img.height * scale))
-      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height)
-      const tiny = document.createElement('canvas')
-      tiny.width = 1
-      tiny.height = 1
-      tiny.getContext('2d').drawImage(canvas, 0, 0, 1, 1)
-      const d = tiny.getContext('2d').getImageData(0, 0, 1, 1).data
-      const avgHex =
-        '#' + [d[0], d[1], d[2]].map(v => v.toString(16).padStart(2, '0')).join('')
       URL.revokeObjectURL(url)
-      resolve({ dataUrl: canvas.toDataURL('image/jpeg', quality), avgHex })
+      resolve(img)
     }
     img.onerror = () => {
       URL.revokeObjectURL(url)
@@ -183,6 +215,28 @@ function compressImage(file, maxW = 1920, quality = 0.88) {
     }
     img.src = url
   })
+}
+
+/** 压缩图片 → JPEG dataURL（base64），宽不超过 maxW；顺带返回 1x1 平均色。 */
+async function compressImage(file, maxW = 1920, quality = 0.88) {
+  const img = await decodeImage(file)
+  const w = img.naturalWidth || img.width
+  const h = img.naturalHeight || img.height
+  if (!w || !h) throw new Error('图片尺寸无效')
+  const scale = Math.min(1, maxW / w)
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(w * scale))
+  canvas.height = Math.max(1, Math.round(h * scale))
+  canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height)
+  img.close?.() // ImageBitmap 显式释放；HTMLImageElement 无此方法
+  const tiny = document.createElement('canvas')
+  tiny.width = 1
+  tiny.height = 1
+  tiny.getContext('2d').drawImage(canvas, 0, 0, 1, 1)
+  const d = tiny.getContext('2d').getImageData(0, 0, 1, 1).data
+  const avgHex =
+    '#' + [d[0], d[1], d[2]].map(v => v.toString(16).padStart(2, '0')).join('')
+  return { dataUrl: canvas.toDataURL('image/jpeg', quality), avgHex }
 }
 
 /** 混白提亮：t=0 原色，t=1 纯白。 */
@@ -240,14 +294,14 @@ function buildDynCss(colors, bg, theme) {
 
   if (bg && bg.dataUrl) {
     const t = theme || currentTheme
-    const op = Math.min(100, Math.max(10, Number(bg.opacity) ?? 75))
-    const m = Math.min(95, Math.max(0, Number(bg.mask) ?? 45)) / 100
-    const blur = Math.min(12, Math.max(0, Number(bg.blur) ?? 6))
-    const blurAll = Math.min(12, Math.max(0, Number(bg.blurAll) ?? 0))
+    const op = Math.min(100, Math.max(10, num(bg.opacity, 75)))
+    const m = Math.min(95, Math.max(0, num(bg.mask, 45))) / 100
+    const blur = Math.min(12, Math.max(0, num(bg.blur, 6)))
+    const blurAll = Math.min(12, Math.max(0, num(bg.blurAll, 0)))
     // 铺开 = 遮罩覆盖宽度%（10-120：100 = 实心区到窗口边缘，>100 = 实心区伸出窗外，
     // 让羽化带完整落在窗口内，过渡从窗外开始）；羽化独立，不互相钳制。
-    const spread = Math.min(120, Math.max(10, Number(bg.spread) ?? 70))
-    const feather = Math.min(20, Math.max(0, Number(bg.feather) ?? 16))
+    const spread = Math.min(120, Math.max(10, num(bg.spread, 70)))
+    const feather = Math.min(20, Math.max(0, num(bg.feather, 16)))
     const lb = (100 - spread) / 2 // 实心区左边界（可为负 = 伸出窗外）
     const rb = 100 - lb // 实心区右边界（可 >100）
     const fl = lb - feather // 左羽化起点（可为负）
@@ -302,6 +356,8 @@ function applyStyles(colors, bg, theme) {
     lastStaticThemeKey = themeKey
   }
   ensureStyle(STYLE_ID).textContent = buildDynCss(colors, bg, t)
+  // 主题或参数变化后 tooltip 需要按新主题色重修
+  tooltipFixed = new WeakSet()
   if (dataUrl && settings.fixSend) fixSendButton()
   else clearSendButtonFix()
   if (dataUrl && settings.fixTooltip) fixTooltips()
@@ -368,6 +424,7 @@ function clearSendButtonFix() {
 
 /** Tooltip 的可见色块是 content 内层 span；直接修它，外层只负责定位。 */
 let tooltipObs = null
+let tooltipFixed = new WeakSet() // 已修复的节点跳过；applyStyles 时重置（主题/参数可能变了）
 
 function tooltipElements() {
   return [...new Set(document.querySelectorAll('[data-slot="tooltip-content"], [role="tooltip"]'))]
@@ -378,6 +435,8 @@ function fixTooltips() {
   const bgc = rgba(currentTheme.fg, 1)
   const fgc = contrastColor(currentTheme.fg)
   tooltipElements().forEach(tooltip => {
+    if (tooltipFixed.has(tooltip)) return
+    tooltipFixed.add(tooltip)
     const chip = tooltip.firstElementChild || tooltip
     tooltip.style.setProperty('color', fgc, 'important')
     chip.style.setProperty('background-color', bgc, 'important')
@@ -389,6 +448,7 @@ function fixTooltips() {
 }
 
 function clearTooltipFix() {
+  tooltipFixed = new WeakSet()
   tooltipElements().forEach(tooltip => {
     const chip = tooltip.firstElementChild || tooltip
     const coloredElements = [tooltip, chip, ...chip.querySelectorAll('*')]
@@ -404,13 +464,29 @@ function clearTooltipFix() {
   })
 }
 
+/**
+ * DOM 修复入口：聊天流式输出/打字会高频触发 childList 变动，
+ * 120ms 合并成一次；顺带重放发送按钮修复（React 重渲染会冲掉内联 color）。
+ */
+let domFixTimer = null
+
+function queueDomFixes() {
+  if (domFixTimer) return
+  domFixTimer = setTimeout(() => {
+    domFixTimer = null
+    fixTooltips()
+    fixSendButton()
+  }, 120)
+}
+
 function watchTooltips() {
   if (tooltipObs) {
-    fixTooltips()
+    queueDomFixes()
     return
   }
   fixTooltips()
-  tooltipObs = new MutationObserver(fixTooltips)
+  fixSendButton()
+  tooltipObs = new MutationObserver(queueDomFixes)
   tooltipObs.observe(document.body, { childList: true, subtree: true })
 }
 
@@ -437,6 +513,7 @@ function TunerPane() {
   const [bg, setBg] = useState(loadBg)
   const [s, setS] = useState(loadSettings)
   const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
 
   const saveColors = next => {
     setColors(next)
@@ -447,13 +524,17 @@ function TunerPane() {
   const saveBg = next => {
     setBg(next)
     scheduleApply(colors, next)
-    schedulePersist('bg', next)
+    schedulePersist('bg', bgParams(next)) // 图片在 bgImage，拖滑杆只写小参数
   }
 
   const saveSettings = next => {
     setS(next)
     settings = next
-    pluginCtx.storage.set('settings', next)
+    try {
+      pluginCtx.storage.set('settings', next)
+    } catch {
+      /* 忽略写入失败 */
+    }
     if (next.fixSend) fixSendButton()
     else clearSendButtonFix()
     if (next.fixTooltip) fixTooltips()
@@ -478,31 +559,39 @@ function TunerPane() {
     setBg(null)
     applyStyles(colors, null, currentTheme)
     pluginCtx.storage.remove('bg')
+    pluginCtx.storage.remove('bgImage')
   }
 
   const onPickImage = async e => {
     const file = e.target.files && e.target.files[0]
     if (!file) return
     setBusy(true)
+    setErr('')
     try {
       const { dataUrl, avgHex } = await compressImage(file)
       // 遮罩默认色：浅色模式提亮、深色模式压暗（保证文字可读）
       const maskColor = currentTheme.isDark ? darken(avgHex, 0.7) : lighten(avgHex, 0.75)
       const next = {
         dataUrl,
-        opacity: (bg && Number(bg.opacity)) || 75,
-        mask: (bg && Number(bg.mask)) ?? 45,
-        blur: (bg && Number(bg.blur)) ?? 6,
-        blurAll: (bg && Number(bg.blurAll)) ?? 0,
-        spread: (bg && Number(bg.spread)) ?? 70,
-        feather: (bg && Number(bg.feather)) ?? 16,
-        maskColor
+        opacity: num(bg?.opacity, 75),
+        mask: num(bg?.mask, 45),
+        blur: num(bg?.blur, 6),
+        blurAll: num(bg?.blurAll, 0),
+        spread: num(bg?.spread, 70),
+        feather: num(bg?.feather, 16),
+        maskColor,
+        v: BG_VERSION
       }
       setBg(next)
       applyStyles(colors, next, currentTheme)
-      pluginCtx.storage.set('bg', next)
+      try {
+        pluginCtx.storage.set('bgImage', dataUrl) // 大图只在此刻写一次
+        pluginCtx.storage.set('bg', bgParams(next))
+      } catch {
+        setErr('图片太大，存不进插件存储；试试分辨率小一点的图')
+      }
     } catch {
-      /* 压缩失败：忽略，不破坏现有状态 */
+      setErr('图片处理失败，换一张试试')
     }
     setBusy(false)
     e.target.value = ''
@@ -519,6 +608,7 @@ function TunerPane() {
           max: extra?.max ?? 100,
           value,
           onChange,
+          'aria-label': label,
           className: 'min-w-0 flex-1'
         })
       ]
@@ -545,11 +635,11 @@ function TunerPane() {
                     className: 'text-xs text-(--ui-text-tertiary)',
                     children: `图片已加载 ${Math.round((bg.dataUrl.length * 3) / 4 / 1024)} KB`
                   }),
-                  row('图片', Number(bg.opacity) ?? 75, e => saveBg({ ...bg, opacity: Number(e.target.value) }), { min: 10, max: 100 }),
-                  row('铺开', Number(bg.spread) ?? 70, e => saveBg({ ...bg, spread: Number(e.target.value) }), { min: 10, max: 120 }),
-                  row('羽化', Number(bg.feather) ?? 16, e => saveBg({ ...bg, feather: Number(e.target.value) }), { max: 20 }),
-                  row('模糊', Number(bg.blur) ?? 6, e => saveBg({ ...bg, blur: Number(e.target.value) }), { max: 12 }),
-                  row('整图模糊', Number(bg.blurAll) ?? 0, e => saveBg({ ...bg, blurAll: Number(e.target.value) }), { max: 12 }),
+                  row('图片', num(bg.opacity, 75), e => saveBg({ ...bg, opacity: Number(e.target.value) }), { min: 10, max: 100 }),
+                  row('铺开', num(bg.spread, 70), e => saveBg({ ...bg, spread: Number(e.target.value) }), { min: 10, max: 120 }),
+                  row('羽化', num(bg.feather, 16), e => saveBg({ ...bg, feather: Number(e.target.value) }), { max: 20 }),
+                  row('模糊', num(bg.blur, 6), e => saveBg({ ...bg, blur: Number(e.target.value) }), { max: 12 }),
+                  row('整图模糊', num(bg.blurAll, 0), e => saveBg({ ...bg, blurAll: Number(e.target.value) }), { max: 12 }),
                   jsxs('div', {
                     className: 'flex items-center gap-2 text-xs',
                     children: [
@@ -558,8 +648,9 @@ function TunerPane() {
                         type: 'range',
                         min: 0,
                         max: 95,
-                        value: Number(bg.mask) ?? 75,
+                        value: num(bg.mask, 45),
                         onChange: e => saveBg({ ...bg, mask: Number(e.target.value) }),
+                        'aria-label': '遮罩强度',
                         className: 'min-w-0 flex-1'
                       }),
                       jsx('input', {
@@ -567,6 +658,7 @@ function TunerPane() {
                         value: isHex(bg.maskColor) ? bg.maskColor : '#f6f6f8',
                         onChange: e => saveBg({ ...bg, maskColor: e.target.value }),
                         title: '遮罩颜色（选图时自动取图片主色）',
+                        'aria-label': '遮罩颜色',
                         className: 'h-6 w-8 shrink-0 cursor-pointer rounded border border-(--ui-stroke-secondary) bg-transparent p-0.5'
                       }),
                       jsx('button', {
@@ -579,12 +671,20 @@ function TunerPane() {
                   })
                 ]
               })
-            : jsx('label', {
-                className: 'inline-flex cursor-pointer items-center justify-center rounded-lg border border-(--ui-stroke-secondary) px-2 py-1.5 text-xs text-(--ui-text-secondary) hover:bg-(--chrome-action-hover) hover:text-foreground',
+            : jsxs('div', {
+                className: 'flex flex-col gap-1.5',
                 children: [
-                  busy ? '处理中…' : '选择图片…',
-                  jsx('input', { type: 'file', accept: 'image/*', className: 'hidden', onChange: onPickImage })
-                ]
+                  jsxs('label', {
+                    className: 'inline-flex cursor-pointer items-center justify-center rounded-lg border border-(--ui-stroke-secondary) px-2 py-1.5 text-xs text-(--ui-text-secondary) hover:bg-(--chrome-action-hover) hover:text-foreground',
+                    children: [
+                      busy ? '处理中…' : '选择图片…',
+                      jsx('input', { type: 'file', accept: 'image/*', className: 'hidden', onChange: onPickImage })
+                    ]
+                  }),
+                  err
+                    ? jsx('div', { className: 'text-xs text-(--ui-text-error,#c44040)', children: err })
+                    : null
+                ].filter(Boolean)
               })
         ]
       }),
@@ -636,6 +736,7 @@ function TunerPane() {
               type: 'color',
               value: isHex(colors[el.key]) ? colors[el.key] : '#b57edc',
               onChange: e => saveColors({ ...colors, [el.key]: e.target.value }),
+              'aria-label': el.label,
               className: 'h-7 w-9 shrink-0 cursor-pointer rounded border border-(--ui-stroke-secondary) bg-transparent p-0.5'
             }),
             jsx('button', {
@@ -679,6 +780,8 @@ export default {
     ctx.onDispose(() => {
       clearInterval(timer)
       clearTimeout(persistTimer)
+      clearTimeout(domFixTimer)
+      domFixTimer = null
       if (rafId) cancelAnimationFrame(rafId)
       rafId = null
       pendingApply = null

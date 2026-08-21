@@ -347,8 +347,13 @@ footer {
     width: min(100% - 28px, 1120px);
   }
 
-  nav a:not(:last-child) {
-    display: none;
+  /* 导航全部保留（功能/安装在移动端同样重要），只收紧间距 */
+  nav {
+    gap: 0.85rem;
+  }
+
+  nav a {
+    font-size: 0.82rem;
   }
 
   .hero {

@@ -8,7 +8,7 @@ Hermes Theme Tuner 是一个无需构建的 Hermes 桌面插件，用于设置�
 
 ## 预览
 
-![Hermes Theme Tuner 界面预览](docs/assets/theme-tuner-preview.png)
+![Hermes Theme Tuner 界面预览](docs/assets/theme-tuner-preview.webp)
 
 ## 功能
 
@@ -76,16 +76,23 @@ git -C "$env:LOCALAPPDATA\hermes\desktop-plugins\theme-tuner" pull --ff-only
 
 - 入口：`plugin.js`（原生 ESM）
 - 运行时依赖：Hermes 自带的 `react` 与 `react/jsx-runtime`
-- 图片存储：压缩后的 JPEG data URL，保存在 `ctx.storage`
+- 图片存储：压缩后的 JPEG data URL 存在 `bgImage`（只写一次），调节参数存在 `bg`（几字节），拖动滑杆不会重写图片
 - 插件 ID：`theme-tuner`
 - 许可证：[MIT](LICENSE)
 
 ## 开发验证
 
-至少执行一次 ESM 语法检查：
+ESM 语法检查：
 
 ```powershell
 Get-Content -Raw -Encoding UTF8 plugin.js | node --input-type=module --check
 ```
 
-发布版本还通过了带伪 DOM、React shim 和插件存储的注册、面板渲染、深浅模式对比度及卸载清理测试。
+自动化测试（jsdom + React shim，覆盖注册、样式注入、存储迁移、对比度修复和卸载清理）：
+
+```bash
+npm install
+npm test
+```
+
+每次 push 还会由 GitHub Actions 自动跑这两项检查。

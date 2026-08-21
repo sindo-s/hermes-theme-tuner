@@ -7,7 +7,19 @@
       name="description"
       content="Hermes Theme Tuner：为 Hermes Desktop 添加聊天壁纸、主题微调和自适应可读性修复。"
     />
-    <meta name="theme-color" content="#f4f1ff" />
+    <meta name="theme-color" content="#f4f1ff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#15131c" media="(prefers-color-scheme: dark)" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Hermes Theme Tuner" />
+    <meta
+      property="og:description"
+      content="为 Hermes Desktop 添加聊天壁纸、主题微调和自适应可读性修复。单文件插件，无需构建。"
+    />
+    <meta
+      property="og:image"
+      content="https://raw.githubusercontent.com/sindo-s/hermes-theme-tuner/main/docs/assets/theme-tuner-preview.webp"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
     <title>Hermes Theme Tuner</title>
     <link rel="stylesheet" href="./styles.css" />
   </head>
@@ -31,7 +43,7 @@
     <main id="content">
       <section class="hero shell" id="top">
         <div class="hero-copy">
-          <p class="eyebrow">Hermes Desktop Plugin · v2.1.0</p>
+          <p class="eyebrow">Hermes Desktop Plugin</p>
           <h1>让 Hermes 的对话界面，<span>更像你的空间。</span></h1>
           <p class="lede">
             添加本地聊天壁纸，微调界面颜色，并自动修复深浅模式下按钮与提示文字的对比度。
@@ -41,8 +53,8 @@
             <a class="button primary" href="#install">快速安装</a>
             <a
               class="button secondary"
-              href="https://github.com/sindo-s/hermes-theme-tuner/releases/tag/v2.1.0"
-            >下载 v2.1.0</a>
+              href="https://github.com/sindo-s/hermes-theme-tuner/releases/latest"
+            >下载最新版</a>
           </div>
           <ul class="quick-facts" aria-label="插件特点">
             <li>本地处理</li>
@@ -53,10 +65,11 @@
 
         <figure class="preview-card">
           <img
-            src="./assets/theme-tuner-preview.png"
+            src="./assets/theme-tuner-preview.webp"
             alt="启用聊天壁纸后的 Hermes Theme Tuner 界面预览，中央对话区域为空"
             width="1438"
             height="1094"
+            decoding="async"
           />
           <figcaption>壁纸、模糊、遮罩与界面颜色都可以独立调节。</figcaption>
         </figure>
@@ -105,7 +118,7 @@ git clone https://github.com/sindo-s/hermes-theme-tuner.git $pluginDir</code></p
         </div>
         <p class="install-note">
           也可以从
-          <a href="https://github.com/sindo-s/hermes-theme-tuner/releases/download/v2.1.0/plugin.js">Release</a>
+          <a href="https://github.com/sindo-s/hermes-theme-tuner/releases/latest">Release</a>
           下载 <code>plugin.js</code>，放入 <code>desktop-plugins/theme-tuner/</code>。
         </p>
       </section>
